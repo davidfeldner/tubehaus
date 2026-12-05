@@ -4,6 +4,7 @@
 import { $t } from "./i18n.js";
 import { $, $$, settings, toast, icon } from "./util.js";
 import { player, state, prefetch, closePopup, known, videoMenu } from "./core.js";
+import { nearest, visible } from "./tvnav.js";
 
 const UA = navigator.userAgent;
 export function isTV() {
@@ -16,12 +17,6 @@ export function isTV() {
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([type=hidden]), select, [data-tvfocus]';
-function visible(el) {
-  const r = el.getBoundingClientRect();
-  if (r.width < 4 || r.height < 4) return false;
-  const cs = getComputedStyle(el);
-  return cs.visibility !== "hidden" && cs.display !== "none" && cs.opacity !== "0";
-}
 function scope() {
   // stay inside an open dialog, popup or menu
   if ($("#modal")?.classList.contains("show")) return $("#modal");
@@ -44,30 +39,8 @@ function candidates() {
     return true;
   });
 }
-const mid = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
 function move(dir) {
-  const list = candidates();
-  if (!list.length) return false;
-  let cur = document.activeElement;
-  if (!cur || cur === document.body || !list.includes(cur)) {
-    const first = list.find((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }) || list[0];
-    focusEl(first);
-    return true;
-  }
-  const a = cur.getBoundingClientRect(), ac = mid(a);
-  let best = null, bestScore = Infinity;
-  for (const el of list) {
-    if (el === cur) continue;
-    const b = el.getBoundingClientRect(), bc = mid(b);
-    let along, across;
-    if (dir === "right") { if (b.left < a.right - 8) continue; along = b.left - a.right; across = Math.abs(bc.y - ac.y); }
-    else if (dir === "left") { if (b.right > a.left + 8) continue; along = a.left - b.right; across = Math.abs(bc.y - ac.y); }
-    else if (dir === "down") { if (b.top < a.bottom - 8) continue; along = b.top - a.bottom; across = Math.abs(bc.x - ac.x); }
-    else { if (b.bottom > a.top + 8) continue; along = a.top - b.bottom; across = Math.abs(bc.x - ac.x); }
-    // strongly prefer items in the same row / column
-    const score = Math.max(0, along) + across * (dir === "left" || dir === "right" ? 3 : 1.2);
-    if (score < bestScore) { bestScore = score; best = el; }
-  }
+  const best = nearest(dir, document.activeElement, candidates());
   if (!best) return false;
   focusEl(best);
   return true;
@@ -207,8 +180,13 @@ export function initTV() {
 
     const arrows = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
     if (typing) {
-      // search box: up/down leaves it (left/right moves between letters)
-      if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); e.target.blur(); move(arrows[k]); }
+      // a text field: up/down leave it for the item above/below (left/right keep moving the caret).
+      // Move from the field's own position first: blurring before the move restarts the search at the
+      // top of the page. With nothing in that direction, blur anyway to close the on-screen keyboard.
+      if (k === "ArrowDown" || k === "ArrowUp") {
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (!move(arrows[k])) e.target.blur();
+      }
       return;
     }
     // the remote's menu (≡) button: card overflow menu when a card is focused, else player settings menu

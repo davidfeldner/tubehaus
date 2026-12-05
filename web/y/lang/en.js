@@ -176,6 +176,7 @@ export default {
  "Shorts 를 찾지 못했어요": "No Shorts found",
  "TV 모드": "TV mode",
  "TV 모드: 방향키로 이동 · 확인으로 선택 · 뒤로로 돌아가기": "TV mode: arrows to move · OK to select · Back to go back",
+ "리모컨: 방향키로 이동, 확인(Enter)으로 다음 칸": "Remote: arrows to move, OK/Enter for the next field",
  "TV로": "To TV",
  "TV로 보내기": "Send to TV",
  "VP9 · 컴퓨터/안드로이드": "VP9 · computers / Android",
