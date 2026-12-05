@@ -9,7 +9,7 @@
 
 services:
   caddy:
-    image: caddy:2
+    image: docker.io/caddy:2
     restart: unless-stopped
     # host ports from .env: e.g. TUBEHAUS_HTTP_BIND=127.0.0.1:8080 behind your own nginx (see README)
     ports:
@@ -68,7 +68,7 @@ services:
       retries: 3
 
   bgutil:
-    image: brainicism/bgutil-ytdlp-pot-provider
+    image: docker.io/brainicism/bgutil-ytdlp-pot-provider
     restart: unless-stopped
     network_mode: "service:tubehaus"     # yt-dlp finds it on 127.0.0.1:4416
 

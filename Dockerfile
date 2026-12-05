@@ -3,7 +3,7 @@
 # fresh address whenever YouTube starts answering "confirm you're not a bot".
 
 # ---- whisper.cpp for live captions (optional: --build-arg WITH_WHISPER=0 to skip)
-FROM debian:bookworm-slim AS whisper
+FROM docker.io/debian:bookworm-slim AS whisper
 ARG WITH_WHISPER=1
 ARG WHISPER_VERSION=v1.9.4
 RUN mkdir -p /out && if [ "$WITH_WHISPER" = "1" ]; then \
@@ -16,7 +16,7 @@ RUN mkdir -p /out && if [ "$WITH_WHISPER" = "1" ]; then \
     fi
 
 # ---- runtime
-FROM debian:bookworm-slim
+FROM docker.io/debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl gnupg unzip python3 python3-venv ffmpeg socat && \
     curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | gpg --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg && \
