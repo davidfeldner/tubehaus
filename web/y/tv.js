@@ -31,6 +31,8 @@ function candidates() {
   return $$(FOCUSABLE, root).filter((el) => {
     if (!visible(el)) return false;
     if (root === document && el.closest("#guide, #modal, #popup")) return false;
+    // the search suggestions are walked by the search box itself (up/down previews them), not by focus
+    if (root === document && el.closest("#sugg")) return false;
     // one stop per card, on the thumbnail (stopping on title and channel links too means far too many presses)
     const card = el.closest(".card");
     if (card && !card.classList.contains("chan") && !el.matches(".th")) return false;
@@ -44,6 +46,16 @@ function move(dir) {
   if (!best) return false;
   focusEl(best);
   return true;
+}
+// the search box's suggestion list: the field walks it with up/down, so the arrows only leave the
+// field once there is nothing further in that direction
+function searchListHas(k) {
+  if (document.activeElement?.id !== "q") return false;
+  const s = $("#sugg");
+  if (!s || s.hidden) return false;
+  const items = $$(".sg", s);
+  const on = items.findIndex((x) => x.classList.contains("on"));
+  return k === "ArrowDown" ? on < items.length - 1 : on > 0;
 }
 function focusEl(el) {
   el.focus({ preventScroll: true });
@@ -181,9 +193,10 @@ export function initTV() {
     const arrows = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
     if (typing) {
       // a text field: up/down leave it for the item above/below (left/right keep moving the caret).
-      // Move from the field's own position first: blurring before the move restarts the search at the
-      // top of the page. With nothing in that direction, blur anyway to close the on-screen keyboard.
+      // The search box is the exception: while its suggestion list is open the arrows walk that list
+      // (main.js moves the highlight and previews it in the field), and past either end they leave.
       if (k === "ArrowDown" || k === "ArrowUp") {
+        if (searchListHas(k)) return;
         e.preventDefault(); e.stopImmediatePropagation();
         if (!move(arrows[k])) e.target.blur();
       }
