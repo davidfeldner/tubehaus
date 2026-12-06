@@ -1670,6 +1670,9 @@ label.sx-row { cursor: pointer; }
 .sx-ver { align-self: flex-end; margin: -8px 4px 8px; color: var(--fg3); font-size: 12px; text-decoration: none; }
 .sx-ver:hover { color: var(--fg2); text-decoration: underline; }
 .sx-acct .pill { flex: none; }
+/* switching accounts: the buttons wrap under the label on a narrow window */
+.sx-switch { flex-wrap: wrap; }
+.sx-switch-b { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 /* a wide choice (five themes) goes under its title instead of squeezing it */
 .sx-row.wide { flex-wrap: wrap; }
 .sx-row.wide > .sx-tx { flex: 1 0 auto; }

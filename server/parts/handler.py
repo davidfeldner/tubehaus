@@ -254,7 +254,7 @@ class H(BaseHTTPRequestHandler):
             self._basic = basic_account(user, pw, self.client_ip())
         return self._basic
 
-    def send_cookie(self, code, obj, value, max_age):
+    def send_cookie(self, code, obj, value, max_age, accounts=None):
         # session tokens are user.expiry.generation.hex-signature; anything else is never sent
         if not (isinstance(value, str) and re.fullmatch(r"[a-z0-9_]{3,24}\.\d+\.\d+\.[0-9a-f]{64}", value)):
             value = ""
@@ -265,6 +265,11 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Set-Cookie", f"{COOKIE}={value}; Path=/; Max-Age={int(max_age)}; {flags}")
+        if accounts is not None:
+            # the other accounts this browser stays signed in to (Settings -> switch account)
+            kept = ",".join(t for t in accounts
+                            if isinstance(t, str) and re.fullmatch(r"[a-z0-9_]{3,24}\.\d+\.\d+\.[0-9a-f]{64}", t))
+            self.send_header("Set-Cookie", f"{ACCOUNTS_COOKIE}={kept}; Path=/; Max-Age={int(max_age)}; {flags}")
         self.send_header("Content-Length", str(len(b)))
         self.end_headers()
         self.wfile.write(b)
@@ -286,7 +291,7 @@ class H(BaseHTTPRequestHandler):
         # single sign-on: before the other-site check, since the provider's page sends the browser back here
         if OIDC and (p.endswith("/api/p/auth/oidc") or p.endswith("/api/p/auth/oidc/callback")):
             q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-            cookie, started = None, None
+            cookie, started, others = None, None, None
             try:
                 if p.endswith("/oidc"):
                     if _too_many("oidc:" + self.client_ip(), 30, 600):
@@ -300,6 +305,9 @@ class H(BaseHTTPRequestHandler):
                 else:
                     user, gen, to = oidc_finish(q, self.cookie_value(OIDC_COOKIE))
                     cookie = session_make(user, gen)
+                    # signing in through the provider keeps the account that was open on this browser
+                    others = accounts_with(accounts_tokens(self.cookie_value(ACCOUNTS_COOKIE)),
+                                           self.cookie_value(COOKIE), user)
             except Exception as ex:
                 log("auth", "single sign-on failed: %s" % str(ex)[:200], every=0)
                 back = (q.get("r") or ["/"])[0] if p.endswith("/oidc") else "/"
@@ -312,6 +320,10 @@ class H(BaseHTTPRequestHandler):
             flags = "HttpOnly; Secure; SameSite=Lax" if self.secure() else "HttpOnly; SameSite=Lax"
             if cookie:
                 self.send_header("Set-Cookie", f"{COOKIE}={cookie}; Path=/; Max-Age={SESSION_DAYS * 86400}; {flags}")
+            if others is not None:
+                kept = ",".join(t for t in others
+                                if isinstance(t, str) and re.fullmatch(r"[a-z0-9_]{3,24}\.\d+\.\d+\.[0-9a-f]{64}", t))
+                self.send_header("Set-Cookie", f"{ACCOUNTS_COOKIE}={kept}; Path=/; Max-Age={SESSION_DAYS * 86400}; {flags}")
             if started or p.endswith("/callback"):
                 # the round trip's state, kept by this browser alone (Lax still comes back on the provider's redirect)
                 self.send_header("Set-Cookie", f"{OIDC_COOKIE}={started or ''}; Path=/; Max-Age={600 if started else 0}; {flags}")
@@ -334,7 +346,11 @@ class H(BaseHTTPRequestHandler):
             # the settings page: "ok" (the owner, or a server without sign-in), "password" (it asks one), else no
             acc = settings_access(who, None, self.client_ip()) if not setup["needed"] else "setup"
             linked = bool(who and OIDC and (jload(USERS, {}).get(who) or {}).get("oidc"))
+            others = []
+            if who:
+                others = [u for u in (session_user(t) for t in accounts_tokens(self.cookie_value(ACCOUNTS_COOKIE))) if u and u != who]
             return self.send(200, {"accounts": ACCOUNTS, "user": who, "guests": GUESTS, "sso_linked": linked,
+                                   "others": others,
                                    "sso": OIDC_NAME if OIDC else None, "passwords": not OIDC_ONLY,
                                    "settings": acc if acc in ("ok", "password", "setup") else None})
         if p.endswith("/api/p/server/settings"):
@@ -572,13 +588,24 @@ class H(BaseHTTPRequestHandler):
             ok = app_pair_allow(c, _req.user)
             return self.send_page(app_pair_page(c, _req.user, done=ok))
         if ACCOUNTS and p.endswith("/api/p/auth/logout"):
-            return self.send_cookie(200, {"ok": True}, "", 0)
+            return self.send_cookie(200, {"ok": True}, "", 0, [])
+        if ACCOUNTS and p.endswith("/api/p/auth/switch"):
+            target = str(body.get("user", "")).strip().lower()
+            toks = accounts_tokens(self.cookie_value(ACCOUNTS_COOKIE))
+            tok = next((t for t in toks if session_user(t) == target), None)
+            if not tok:
+                return self.send(404, {"error": "Not signed in on this browser"})
+            # the account left behind stays on the browser, so switching back needs no password
+            rest = accounts_with([t for t in toks if t != tok], self.cookie_value(COOKIE), target)
+            log("auth", "switched account", every=0)
+            return self.send_cookie(200, {"ok": True, "user": target}, tok, SESSION_DAYS * 86400, rest)
         if ACCOUNTS and p.endswith("/api/p/auth/password"):
             code, d = auth_password(body, _req.user, self.client_ip())
             if code != 200:
                 return self.send(code, d)
             gen = int(jload(USERS, {}).get(_req.user, {}).get("gen", 1))     # the one the change just made
-            return self.send_cookie(200, d, session_make(_req.user, gen), SESSION_DAYS * 86400)
+            return self.send_cookie(200, d, session_make(_req.user, gen), SESSION_DAYS * 86400,
+                                    accounts_tokens(self.cookie_value(ACCOUNTS_COOKIE)))
         if ACCOUNTS and (p.endswith("/api/p/auth/signup") or p.endswith("/api/p/auth/login")):
             if OIDC_ONLY:
                 return self.send(403, {"error": "Passwords are turned off on this server"})
@@ -587,7 +614,10 @@ class H(BaseHTTPRequestHandler):
             if code != 200:
                 return self.send(code, d)
             cookie = d.pop("cookie")
-            return self.send_cookie(200, d, cookie, SESSION_DAYS * 86400)
+            # signing in while another account is open keeps that one on this browser (Settings -> switch)
+            others = accounts_with(accounts_tokens(self.cookie_value(ACCOUNTS_COOKIE)),
+                                   self.cookie_value(COOKIE), d["user"])
+            return self.send_cookie(200, d, cookie, SESSION_DAYS * 86400, others)
         if self.over_limit(p):
             return
         if p.endswith("/api/p/stat/play"):           # the player started a video (public instances count it)

@@ -9,6 +9,8 @@ USERS = f"{STATE}/users.json"
 SESSION_KEY = f"{STATE}/session.key"
 SESSION_DAYS = 30
 COOKIE = "th_session"
+ACCOUNTS_COOKIE = "th_accounts"   # the other accounts this browser stays signed in to (see accounts_tokens)
+KEPT_ACCOUNTS = 8                 # a cookie holds them all: keep it well under the 4 KB limit
 OIDC_COOKIE = "th_oidc"
 auth_lk = threading.Lock()
 auth_tries = {}      # key -> [timestamps] for sign-up / login rate limits
@@ -75,6 +77,28 @@ def session_user(token):
         return None
     u = jload(USERS, {}).get(user)
     return user if u and str(u.get("gen", 0)) == gen else None
+
+
+# The accounts a browser stays signed in to, so Settings can switch between them without a password
+# again: the session tokens of the others ride along in their own cookie. They are the same signed
+# tokens as th_session, so a tampered or expired one simply drops out.
+def accounts_tokens(raw):
+    """the session tokens kept for the other accounts (invalid, expired and duplicate ones dropped)"""
+    out = []
+    for t in str(raw or "").split(","):
+        t = t.strip()
+        if t and t not in out and session_user(t):
+            out.append(t)
+    return out
+
+
+def accounts_with(tokens, token, user):
+    """`token` (the account just left) added to the list: one entry per account, never `user`"""
+    tokens = [t for t in tokens if session_user(t) != user]
+    if token and token not in tokens and session_user(token) not in (None, user):
+        tokens = [t for t in tokens if session_user(t) != session_user(token)]
+        tokens.append(token)
+    return tokens[-KEPT_ACCOUNTS:]
 
 
 # Signing an app in through the browser, for single sign-on (Authentik, ...) or when typing a

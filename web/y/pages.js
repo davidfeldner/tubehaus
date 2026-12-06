@@ -1032,6 +1032,17 @@ export function settingsPage(page) {
     if (!d?.accounts || !d.user) return;
     const r = el(`<div class="sx-row sx-acct"><span class="sx-tx"><b>${esc($t("{0} 으로 로그인했어요", d.user))}</b></span>${d.sso && !d.sso_linked ? `<a class="pill ghost" href="/api/p/auth/oidc?link=1&r=%2Fsettings">${esc($t("{0} 연결", d.sso))}</a>` : ""}<button class="pill ghost chpw">${$t("비밀번호 바꾸기")}</button><button class="pill ghost logout">${$t("로그아웃")}</button></div>`);
     $("#sx-data .sx-rows", page).prepend(r);
+    // switch between the accounts this browser stays signed in to (the server keeps their sessions)
+    const others = Array.isArray(d.others) ? d.others : [];
+    const sw = el(`<div class="sx-row sx-acct sx-switch"><span class="sx-tx"><b>${$t("계정 바꾸기")}</b>${others.length ? `<small>${$t("이 브라우저에 로그인해 둔 다른 계정")}</small>` : ""}</span>
+      <span class="sx-switch-b">${others.map((u) => `<button class="pill ghost" data-u="${esc(u)}">${esc(u)}</button>`).join("")}
+      <a class="pill ghost" href="/login?r=%2Fsettings">${$t("다른 계정 추가")}</a></span></div>`);
+    r.after(sw);
+    sw.querySelectorAll("[data-u]").forEach((b) => (b.onclick = async () => {
+      b.disabled = true;
+      try { await api("/api/p/auth/switch", { method: "POST", body: { user: b.dataset.u } }); location.reload(); }
+      catch (e) { toast(e.message); b.disabled = false; }
+    }));
     $(".logout", r).onclick = async () => {
       await api("/api/p/auth/logout", { method: "POST", body: {} }).catch(() => { });
       location.href = "/login";
