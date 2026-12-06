@@ -183,7 +183,13 @@ q.addEventListener("input", () => {
     } catch { }
   }, 120);
 });
-q.addEventListener("focus", () => { document.body.classList.add("searching"); if (!q.value.trim()) showSugg(local.get("sh", []).slice(0, 12), true); else q.dispatchEvent(new Event("input")); });
+// a TV remote passes over the box on its way through the header: on a TV only typing opens the list,
+// so moving through the header is not hijacked by suggestions (and by the arrows that walk them)
+q.addEventListener("focus", () => {
+  if (document.documentElement.classList.contains("tv")) return;
+  document.body.classList.add("searching");
+  if (!q.value.trim()) showSugg(local.get("sh", []).slice(0, 12), true); else q.dispatchEvent(new Event("input"));
+});
 q.addEventListener("blur", () => setTimeout(() => { sugg.hidden = true; document.body.classList.remove("searching"); }, 150));
 q.addEventListener("keydown", (e) => {
   if (sugg.hidden || !sItems.length) return;

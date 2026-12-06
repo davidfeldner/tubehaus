@@ -49,11 +49,13 @@ function move(dir) {
 }
 // the search box's suggestion list: the field walks it with up/down, so the arrows only leave the
 // field once there is nothing further in that direction
-function searchListHas(k) {
-  if (document.activeElement?.id !== "q") return false;
+function searchListOpen() {
   const s = $("#sugg");
-  if (!s || s.hidden) return false;
-  const items = $$(".sg", s);
+  return !!(s && !s.hidden);
+}
+function searchListHas(k) {
+  if (document.activeElement?.id !== "q" || !searchListOpen()) return false;
+  const items = $$(".sg", $("#sugg"));
   const on = items.findIndex((x) => x.classList.contains("on"));
   return k === "ArrowDown" ? on < items.length - 1 : on > 0;
 }
@@ -70,6 +72,9 @@ function focusEl(el) {
 function back() {
   if ($("#modal")?.classList.contains("show")) { const m = $("#modal"); if (m.dismiss) m.dismiss(); else { m.className = ""; m.innerHTML = ""; } return "ok"; }
   if ($("#popup")?.classList.contains("show")) { closePopup(true); return "ok"; }
+  // the search suggestions are a layer of their own: Back closes them before the page goes back,
+  // so the next Down can leave the box for the page below
+  if (searchListOpen()) { $("#sugg").hidden = true; document.body.classList.remove("searching"); return "ok"; }
   if (player.root.querySelector(".ytp-menu.show")) { player.closeMenu(); (player.root.querySelector(".b-set") || player.root).focus(); player.showCtl(true); return "ok"; }
   if (inBar()) { player.root.focus(); player.autoHide(); return "ok"; }
   if (document.body.classList.contains("guide-open")) { document.body.classList.remove("guide-open"); return "ok"; }
@@ -199,6 +204,18 @@ export function initTV() {
         if (searchListHas(k)) return;
         e.preventDefault(); e.stopImmediatePropagation();
         if (!move(arrows[k])) e.target.blur();
+        return;
+      }
+      // the search box is a nav stop as well: with the list closed, left/right at the edge of the text
+      // leave it instead of moving the caret (the caret keeps moving while the list is open)
+      if ((k === "ArrowLeft" || k === "ArrowRight") && e.target.id === "q" && !searchListOpen()
+          && e.target.selectionStart != null) {
+        const s = e.target.selectionStart, en = e.target.selectionEnd, n = e.target.value.length;
+        const edge = k === "ArrowLeft" ? s === 0 && en === 0 : s === n && en === n;
+        if (edge) {
+          e.preventDefault(); e.stopImmediatePropagation();
+          if (!move(arrows[k])) e.target.blur();
+        }
       }
       return;
     }
