@@ -275,7 +275,7 @@ export class Player {
     this.lockH = null;
     // a reload (onError) comes back through here: its count stays with the video, or one that never plays
     // (a codec this browser can't decode, a stream that always fails) reloads forever
-    if (this.retriedId !== info.videoId) { this.retriedId = info.videoId; this.retried = 0; }
+    if (this.retriedId !== info.videoId) { this.retriedId = info.videoId; this.retried = 0; this.trackRetries = 0; }
     this.skipped = new Set(); this.sbLast = -1;
     this.segments = [];
     this.heat = null;
@@ -570,6 +570,24 @@ export class Player {
       const t = this.pickHeight(this.lockH);
       if (t) this.sp.selectVariantTrack(t, false);
     }
+  }
+  tryOtherTrack() {
+    // A track the browser cannot append (Shaka's 3014) plays again on another one: another codec at the same
+    // height first, then the next height down, then up. That is exactly what changing the quality by hand does.
+    const cur = this.curTrack();
+    if (!cur) return false;
+    this.badCodec.add(cur.videoCodec);
+    const alt = this.tracks().find((t) => t.height === cur.height && t.videoCodec !== cur.videoCodec && !this.badCodec.has(t.videoCodec));
+    if (alt) {
+      this.sp.selectVariantTrack(alt, true, 2);
+      if (this.lockH == null) { this.lockH = alt.height; this.sp.configure({ abr: { enabled: false } }); }
+      return true;
+    }
+    const lower = this.heights().find((t) => t.height < cur.height);
+    if (lower) { this.setQuality(lower.height); return true; }
+    const higher = this.heights().find((t) => t.height > cur.height);
+    if (higher) { this.setQuality(higher.height); return true; }
+    return false;
   }
   curTrack() { return this.sp && this.sp.getVariantTracks().find((t) => t.active); }
   qLabel(t) {
@@ -1387,6 +1405,15 @@ export class Player {
       return this.showErr($t("로그인이 끝났어요"), $t("다시 로그인"), () => {
         toGate(`${location.origin}/watch?v=${this.info?.videoId}&t=${Math.floor(this.video.currentTime)}`);
       });
+    }
+    // a segment the browser could not append (3014), a MediaSource that threw (3015) or a transmux failure
+    // (3018): another track usually plays — changing the quality by hand is the same thing. Try that first.
+    if (this.sp && this.info && !this.live && (d.code === 3014 || d.code === 3015 || d.code === 3018)) {
+      if ((this.trackRetries || 0) < 2 && this.tryOtherTrack()) {
+        this.trackRetries = (this.trackRetries || 0) + 1;
+        toast($t("재생이 막혀 다른 화질로 바꿨어요"));
+        return;
+      }
     }
     // the video URL expired (403) or the connection dropped: reopen once at the same time
     // (a link that expires after an hour of playing may reopen again: the count starts over a minute after the last one)

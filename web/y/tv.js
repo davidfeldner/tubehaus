@@ -153,6 +153,13 @@ export function initTV() {
   player.root.insertAdjacentHTML("beforeend", `<div class="ytp-tvhint">${$t("↑ 설정 · ↓ 버튼 · ←/→ 10초 · 확인 재생/정지")}</div>`);
   // make the items of the player's settings menu reachable by remote whenever it opens or changes
   new MutationObserver(tvifyMenu).observe(player.root.querySelector(".ytp-menu"), { childList: true, attributes: true, attributeFilter: ["class"] });
+  // a playback error puts the focus on its Try again button, so the remote's OK is already on it
+  const errBox = player.root.querySelector(".ytp-err");
+  if (errBox) new MutationObserver(() => {
+    if (!errBox.classList.contains("show")) return;
+    const b = errBox.querySelector("button");
+    if (b && document.activeElement !== b) b.focus({ preventScroll: true });
+  }).observe(errBox, { childList: true, attributes: true, attributeFilter: ["class"] });
   // TVs default to the dark theme (once; after that the setting wins)
   if (!settings.tvThemed) { settings.tvThemed = true; settings.theme = "dark"; }
   // theater mode, large
@@ -196,6 +203,13 @@ export function initTV() {
     if (media && player.info) { e.preventDefault(); e.stopImmediatePropagation(); media(); return; }
 
     const arrows = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+    // a playback error covers the video with a Try again button: OK presses it (the player would take it as
+    // play/pause), whatever has the focus
+    if (isConfirm) {
+      const err = player.root.querySelector(".ytp-err.show");
+      const b = err && err.querySelector("button");
+      if (b) { e.preventDefault(); e.stopImmediatePropagation(); b.click(); return; }
+    }
     if (typing) {
       // a text field: up/down leave it for the item above/below (left/right keep moving the caret).
       // The search box is the exception: while its suggestion list is open the arrows walk that list

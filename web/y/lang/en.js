@@ -503,6 +503,7 @@ export default {
  "재생 속도 느리게 / 빠르게": "Slower / faster playback",
  "재생 엔진을 불러오지 못했어요": "Couldn't load the player engine",
  "재생 중 문제가 생겼어요 (오류 {0})": "Playback error ({0})",
+ "재생이 막혀 다른 화질로 바꿨어요": "Playback was blocked, switched to another quality",
  "재생목록": "Playlists",
  "재생목록 반복": "Loop playlist",
  "재생목록에 동영상이 없어요": "This playlist has no videos",
