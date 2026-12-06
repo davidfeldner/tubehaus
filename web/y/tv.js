@@ -75,6 +75,8 @@ function back() {
   // the search suggestions are a layer of their own: Back closes them before the page goes back,
   // so the next Down can leave the box for the page below
   if (searchListOpen()) { $("#sugg").hidden = true; document.body.classList.remove("searching"); return "ok"; }
+  // a playback error: Back puts it away, so the player's own menu (quality) can be reached again
+  if (player.root.querySelector(".ytp-err.show")) { player.root.querySelector(".ytp-err").classList.remove("show"); return "ok"; }
   if (player.root.querySelector(".ytp-menu.show")) { player.closeMenu(); (player.root.querySelector(".b-set") || player.root).focus(); player.showCtl(true); return "ok"; }
   if (inBar()) { player.root.focus(); player.autoHide(); return "ok"; }
   if (document.body.classList.contains("guide-open")) { document.body.classList.remove("guide-open"); return "ok"; }
@@ -153,13 +155,6 @@ export function initTV() {
   player.root.insertAdjacentHTML("beforeend", `<div class="ytp-tvhint">${$t("↑ 설정 · ↓ 버튼 · ←/→ 10초 · 확인 재생/정지")}</div>`);
   // make the items of the player's settings menu reachable by remote whenever it opens or changes
   new MutationObserver(tvifyMenu).observe(player.root.querySelector(".ytp-menu"), { childList: true, attributes: true, attributeFilter: ["class"] });
-  // a playback error puts the focus on its Try again button, so the remote's OK is already on it
-  const errBox = player.root.querySelector(".ytp-err");
-  if (errBox) new MutationObserver(() => {
-    if (!errBox.classList.contains("show")) return;
-    const b = errBox.querySelector("button");
-    if (b && document.activeElement !== b) b.focus({ preventScroll: true });
-  }).observe(errBox, { childList: true, attributes: true, attributeFilter: ["class"] });
   // TVs default to the dark theme (once; after that the setting wins)
   if (!settings.tvThemed) { settings.tvThemed = true; settings.theme = "dark"; }
   // theater mode, large

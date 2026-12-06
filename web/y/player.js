@@ -275,7 +275,7 @@ export class Player {
     this.lockH = null;
     // a reload (onError) comes back through here: its count stays with the video, or one that never plays
     // (a codec this browser can't decode, a stream that always fails) reloads forever
-    if (this.retriedId !== info.videoId) { this.retriedId = info.videoId; this.retried = 0; this.trackRetries = 0; }
+    if (this.retriedId !== info.videoId) { this.retriedId = info.videoId; this.retried = 0; this.retryHeight = null; }
     this.skipped = new Set(); this.sbLast = -1;
     this.segments = [];
     this.heat = null;
@@ -468,6 +468,7 @@ export class Player {
     }));
   }
   setQuality(h) {
+    this.hideErr();   // the error was about the track being left: picking one is the answer
     // choosing a quality above the cap in the menu lifts the cap
     const lim = this.sp.getConfiguration().abr.restrictions.maxHeight;
     if (h > lim) this.sp.configure("abr.restrictions.maxHeight", SERVER_MAX_H);   // lift the user cap, never the server's
@@ -508,6 +509,12 @@ export class Player {
     return Infinity;
   }
   applyDefaultQuality() {
+    // a reload after a decode/append error comes back one quality down, then the normal choice resumes
+    if (this.retryHeight) {
+      const h = this.retryHeight;
+      this.retryHeight = null;
+      if (this.heights().some((t) => t.height === h)) { this.setQuality(h); return; }
+    }
     // if the video has 60 fps, 60 fps comes first
     let cap = this.capHeight();
     const hs = this.heights().filter((t) => t.height <= cap);
@@ -571,23 +578,12 @@ export class Player {
       if (t) this.sp.selectVariantTrack(t, false);
     }
   }
-  tryOtherTrack() {
-    // A track the browser cannot append (Shaka's 3014) plays again on another one: another codec at the same
-    // height first, then the next height down, then up. That is exactly what changing the quality by hand does.
+  lowerStep() {
+    // the next quality down from the playing one, for a track this device cannot decode
     const cur = this.curTrack();
-    if (!cur) return false;
-    this.badCodec.add(cur.videoCodec);
-    const alt = this.tracks().find((t) => t.height === cur.height && t.videoCodec !== cur.videoCodec && !this.badCodec.has(t.videoCodec));
-    if (alt) {
-      this.sp.selectVariantTrack(alt, true, 2);
-      if (this.lockH == null) { this.lockH = alt.height; this.sp.configure({ abr: { enabled: false } }); }
-      return true;
-    }
-    const lower = this.heights().find((t) => t.height < cur.height);
-    if (lower) { this.setQuality(lower.height); return true; }
-    const higher = this.heights().find((t) => t.height > cur.height);
-    if (higher) { this.setQuality(higher.height); return true; }
-    return false;
+    const h = (cur && cur.height) || this.lockH || 0;
+    const lower = this.heights().find((t) => t.height < h);
+    return lower ? lower.height : null;
   }
   curTrack() { return this.sp && this.sp.getVariantTracks().find((t) => t.active); }
   qLabel(t) {
@@ -1406,27 +1402,25 @@ export class Player {
         toGate(`${location.origin}/watch?v=${this.info?.videoId}&t=${Math.floor(this.video.currentTime)}`);
       });
     }
-    // a segment the browser could not append (3014), a MediaSource that threw (3015) or a transmux failure
-    // (3018): another track usually plays — changing the quality by hand is the same thing. Try that first.
-    if (this.sp && this.info && !this.live && (d.code === 3014 || d.code === 3015 || d.code === 3018)) {
-      if ((this.trackRetries || 0) < 2 && this.tryOtherTrack()) {
-        this.trackRetries = (this.trackRetries || 0) + 1;
-        toast($t("재생이 막혀 다른 화질로 바꿨어요"));
-        return;
-      }
-    }
     // the video URL expired (403) or the connection dropped: reopen once at the same time
     // (a link that expires after an hour of playing may reopen again: the count starts over a minute after the last one)
     if (this.retriedAt && Date.now() - this.retriedAt > 60000) this.retried = 0;
-    if (this.info && this.retried < 2 && (d.code === 1001 || d.code === 1002 || d.code === 3016 || d.category === 3)) {
+    // a decode (3016) or append (3014/3015/3018) failure is per track: reopening the same one fails again.
+    // Come back one quality down, which is what changing the quality by hand does.
+    const badTrack = d.code === 3014 || d.code === 3015 || d.code === 3016 || d.code === 3018;
+    if (this.info && this.retried < 2 && (badTrack || d.code === 1001 || d.code === 1002 || d.category === 3)) {
       this.retried++;
       this.retriedAt = Date.now();
+      if (badTrack) this.retryHeight = this.lowerStep();
       const t = this.video.currentTime, info = this.info;
       this.on.reload?.(info.videoId, t);
       return;
     }
     if (d.severity === 1) return;   // recoverable errors are handled by Shaka itself
-    this.showErr(`${$t("재생 중 문제가 생겼어요 (오류 {0})", d.code || "?")}`, $t("다시 시도"), () => this.on.reload?.(this.info?.videoId, this.video.currentTime));
+    this.showErr(`${$t("재생 중 문제가 생겼어요 (오류 {0})", d.code || "?")}`, $t("다시 시도"), () => {
+      if (d.code === 3014 || d.code === 3015 || d.code === 3016 || d.code === 3018) this.retryHeight = this.lowerStep();
+      this.on.reload?.(this.info?.videoId, this.video.currentTime);
+    });
   }
   showErr(msg, btn, fn) {
     const e = this.q(".ytp-err");
