@@ -20,6 +20,12 @@
   label { display: block; font-size: 13px; font-weight: 500; margin: 14px 0 6px; }
   input { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; font: inherit; }
   input:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
+  /* the password field and its show/hide button: side by side, so the remote's Right reaches the button */
+  .pwrow { display: flex; gap: 8px; align-items: stretch; }
+  .pwrow input { flex: 1; min-width: 0; }
+  .pwrow .eye { width: 48px; flex: none; margin: 0; padding: 0; height: 44px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--fg2); display: inline-flex; align-items: center; justify-content: center; }
+  .pwrow .eye:hover, .pwrow .eye:focus { border-color: var(--blue); color: var(--fg); outline: 0; }
+  .pwrow .eye svg { width: 22px; height: 22px; }
   small { color: var(--fg2); font-size: 12px; }
   .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
   button { width: 100%; height: 44px; margin-top: 22px; border: 0; border-radius: 22px; background: var(--fg); color: var(--bg); font: inherit; font-weight: 600; cursor: pointer; }
@@ -49,6 +55,7 @@
   .tv input { font-size: 20px; }
   .tv button, .tv .sso { font-size: 18px; }
   .tv input:focus, .tv button:focus, .tv .sso:focus { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .tv .pwrow .eye { width: 60px; height: 60px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -67,7 +74,13 @@
     <input id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" required>
     <small id="hu"></small>
     <label for="p" id="lp"></label>
-    <input id="p" name="password" type="password" minlength="8" maxlength="200" required>
+    <div class="pwrow">
+      <input id="p" name="password" type="password" minlength="8" maxlength="200" required>
+      <button type="button" id="eye" class="eye" aria-label="Show password" title="Show password">
+        <svg class="on" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z"/><circle cx="12" cy="12" r="3.2"/></svg>
+        <svg class="off" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" hidden><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z"/><circle cx="12" cy="12" r="3.2"/><path d="M3 3l18 18"/></svg>
+      </button>
+    </div>
     <small id="hp"></small>
     <div class="hp" aria-hidden="true"><input id="w" name="website" tabindex="-1" autocomplete="off"></div>
     <button id="go"></button>
@@ -189,6 +202,18 @@
   // field goes to the password instead of submitting a half-filled form. The on-screen keyboard can
   // also submit the form instead of sending Enter, so the same rule is applied to the submit event.
   const u = $("u"), p = $("p");
+  // show the password as typed: the eye beside the field (the remote reaches it with Right at the end of the text)
+  const eye = $("eye");
+  const setEye = (shown) => {
+    p.type = shown ? "text" : "password";
+    eye.querySelector(".on").hidden = shown;
+    eye.querySelector(".off").hidden = !shown;
+    const label = $t(shown ? "비밀번호 숨기기" : "비밀번호 보기");
+    eye.setAttribute("aria-label", label);
+    eye.title = label;
+  };
+  eye.onclick = () => setEye(p.type === "password");
+  setEye(false);
   addEventListener("keydown", (e) => {
     if (e.isComposing) return;
     const enter = e.key === "Enter" || e.key === "Accept" || e.key === "Select" || e.keyCode === 13;

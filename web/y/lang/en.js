@@ -715,6 +715,8 @@ export default {
  "밝을 때": "When it's light",
  "어두울 때": "When it's dark",
  "비밀번호 바꾸기": "Change password",
+ "비밀번호 보기": "Show password",
+ "비밀번호 숨기기": "Hide password",
  "지금 비밀번호": "Current password",
  "새 비밀번호": "New password",
  "비밀번호를 바꿨어요. 다른 기기에서는 로그아웃됐어요": "Password changed. Other devices were signed out",

@@ -72,7 +72,14 @@ export function initTVNav(root = document) {
     if (!dir) return;
     const t = e.target;
     const typing = t && t.closest && t.closest("input, textarea, select");
-    if (typing && (dir === "left" || dir === "right")) return;
+    if (typing && (dir === "left" || dir === "right")) {
+      // the caret moves inside the text; at either edge the arrows leave the field instead, so the
+      // show-password button beside the field can be reached with the remote
+      if (t.selectionStart == null) return;
+      const s = t.selectionStart, en = t.selectionEnd, n = t.value.length;
+      const edge = dir === "left" ? s === 0 && en === 0 : s === n && en === n;
+      if (!edge) return;
+    }
     const el = nearest(dir);
     if (!el) return;
     // focus() blurs the field (and closes the on-screen keyboard) by itself; blurring first would
