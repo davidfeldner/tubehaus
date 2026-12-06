@@ -230,6 +230,21 @@
     $("tvhint").textContent = $t("리모컨: 방향키로 이동, 확인(Enter)으로 다음 칸");
     $("tvhint").hidden = false;
   }
+  // the remote's Back leaves this page: back through the browser's own history when there is one, else
+  // to the page the sign-in was for (the app's start when the address was opened on its own)
+  addEventListener("keydown", (e) => {
+    const k = e.key;
+    const typing = !!(e.target.closest && e.target.closest("input, textarea, select"));
+    const isTV = document.documentElement.classList.contains("tv");
+    const isBack = k === "GoBack" || k === "BrowserBack" || k === "XF86Back" || e.keyCode === 10009 || e.keyCode === 461
+      || (isTV && (k === "Escape" || (k === "Backspace" && !typing)));
+    if (!isBack) return;
+    e.preventDefault();
+    let ref = null;
+    try { const u = new URL(document.referrer); if (u.origin === location.origin) ref = u; } catch { }
+    if (ref) history.back();
+    else location.replace(back);
+  }, true);
   if (!FIRST_VISIT) $("u").focus();
   });
 </script>
