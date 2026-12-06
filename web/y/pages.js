@@ -911,6 +911,7 @@ export function settingsPage(page) {
         ${tile("sexp", "download", plain($t("{0} 내보내기", "")))}
         ${tile("unhide", "replay", $t("'관심 없음' {0}개 되돌리기", state.hidden.size))}
         ${tile("unblock", "replay", $t("숨긴 채널 {0}개 되돌리기", Object.keys(state.blockedCh).length))}
+        ${tile("clear-search", "history", $t("검색 기록 {0}개 지우기", local.get("sh", []).length))}
         ${tile("keys", "keyboard", $t("단축키"))}
         <a class="sx-tile sx-server" href="/y/server.html" hidden><span class="sx-ic">${icon("gear")}</span><b>${$t("서버 설정")}</b></a>
         <button class="sx-tile sx-defaults" hidden><span class="sx-ic">${icon("tune")}</span><b>${$t("이 설정을 새 기기의 기본값으로")}</b></button>
@@ -1017,6 +1018,14 @@ export function settingsPage(page) {
       blockChannel(c.dataset.ch, c.closest("label").textContent.trim(), c.checked);
       $(".unblock b", page).textContent = $t("숨긴 채널 {0}개 되돌리기", Object.keys(state.blockedCh).length);
     }));
+  };
+  // the recent searches the search box suggests (local only: this device, this browser)
+  $(".clear-search", page).onclick = async () => {
+    if (!local.get("sh", []).length) return toast($t("지울 검색 기록이 없어요"));
+    if (!(await confirmDialog($t("이 기기의 검색 기록을 지울까요?"), $t("지우기")))) return;
+    local.set("sh", []);
+    $(".clear-search b", page).textContent = $t("검색 기록 {0}개 지우기", 0);
+    toast($t("검색 기록을 지웠어요"));
   };
   // signed-in account on an instance that requires one
   api("/api/p/auth/me", { quiet: true }).then((d) => {
